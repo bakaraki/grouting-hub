@@ -82,41 +82,82 @@ export async function parseHQData(wb, fileData) {
         // 시작 공번 상태 초기화
         currentSeq = 1;
 
-      for (let r = startRow; r <= startRow + 500; r++) { // 넉넉히 500줄 탐색
-        const row = blueprintSheet.getRow(r);
-        const vals = row.values || [];
-        
-        let startNo = vals[2];
-        let endNo = vals[5];
-        let holeCount = vals[10]; 
-        let soilDepth = vals[13]; 
-        let rockDepth = vals[17]; 
+        // 지질 주석 컬럼 동적 탐색
+        let soilCol = 13;
+        let weatheredRockCol = 17;
+        let softRockCol = -1;
+        let hardRockCol = -1;
 
-        if (startNo && typeof startNo === 'object') startNo = startNo.result;
-        if (endNo && typeof endNo === 'object') endNo = endNo.result;
-        if (holeCount && typeof holeCount === 'object') holeCount = holeCount.result;
-        if (soilDepth && typeof soilDepth === 'object') soilDepth = soilDepth.result;
-        if (rockDepth && typeof rockDepth === 'object') rockDepth = rockDepth.result;
-
-        // 값이 숫자가 아니면(빈줄 등) 중단
-        if (typeof holeCount !== 'number' || holeCount <= 0) break;
-
-        const intervalStr = (startNo !== undefined && endNo !== undefined) ? `${startNo}~${endNo}` : '';
-
-        // 공수(holeCount)만큼 리스트 생성
-        for (let i = 0; i < holeCount; i++) {
-          let holeId = String(currentSeq);
-          currentSeq++;
-
-          holeList.push({
-            holeId: holeId,
-            interval: intervalStr,
-            soilDepth: typeof soilDepth === 'number' ? soilDepth : 0,
-            rockDepth: typeof rockDepth === 'number' ? rockDepth : 0
+        const scanRow = (rowObj) => {
+          rowObj.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+            const val = cell.value;
+            if (val && typeof val === 'string') {
+              const cleanVal = val.replace(/\s+/g, '');
+              if (cleanVal.includes('토사')) {
+                soilCol = colNumber;
+              } else if (cleanVal.includes('풍화암')) {
+                weatheredRockCol = colNumber;
+              } else if (cleanVal.includes('연암')) {
+                softRockCol = colNumber;
+              } else if (cleanVal.includes('경암')) {
+                hardRockCol = colNumber;
+              }
+            }
           });
+        };
+
+        if (startRow > 2) {
+          scanRow(blueprintSheet.getRow(startRow - 2));
+          scanRow(blueprintSheet.getRow(startRow - 1));
+        }
+
+        for (let r = startRow; r <= startRow + 500; r++) { // 넉넉히 500줄 탐색
+          const row = blueprintSheet.getRow(r);
+          const vals = row.values || [];
+          
+          let startNo = vals[2];
+          let endNo = vals[5];
+          let holeCount = vals[10]; 
+          let soilDepth = vals[soilCol]; 
+          let weatheredRockDepth = vals[weatheredRockCol]; 
+          let softRockDepth = softRockCol !== -1 ? vals[softRockCol] : 0;
+          let hardRockDepth = hardRockCol !== -1 ? vals[hardRockCol] : 0;
+
+          if (startNo && typeof startNo === 'object') startNo = startNo.result;
+          if (endNo && typeof endNo === 'object') endNo = endNo.result;
+          if (holeCount && typeof holeCount === 'object') holeCount = holeCount.result;
+          if (soilDepth && typeof soilDepth === 'object') soilDepth = soilDepth.result;
+          if (weatheredRockDepth && typeof weatheredRockDepth === 'object') weatheredRockDepth = weatheredRockDepth.result;
+          if (softRockDepth && typeof softRockDepth === 'object') softRockDepth = softRockDepth.result;
+          if (hardRockDepth && typeof hardRockDepth === 'object') hardRockDepth = hardRockDepth.result;
+
+          // 값이 숫자가 아니면(빈줄 등) 중단
+          if (typeof holeCount !== 'number' || holeCount <= 0) break;
+
+          const intervalStr = (startNo !== undefined && endNo !== undefined) ? `${startNo}~${endNo}` : '';
+
+          // 공수(holeCount)만큼 리스트 생성
+          for (let i = 0; i < holeCount; i++) {
+            let holeId = String(currentSeq);
+            currentSeq++;
+
+            const sVal = typeof soilDepth === 'number' ? soilDepth : 0;
+            const wVal = typeof weatheredRockDepth === 'number' ? weatheredRockDepth : 0;
+            const rVal = typeof softRockDepth === 'number' ? softRockDepth : 0;
+            const hVal = typeof hardRockDepth === 'number' ? hardRockDepth : 0;
+
+            holeList.push({
+              holeId: holeId,
+              interval: intervalStr,
+              soilDepth: sVal,
+              weatheredRockDepth: wVal,
+              softRockDepth: rVal,
+              hardRockDepth: hVal,
+              rockDepth: wVal + rVal + hVal // backward compatibility for total rock depth
+            });
+          }
         }
       }
-    }
   }
 
   return { soilUnitVolume, rockUnitVolume, holeList };

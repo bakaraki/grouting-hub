@@ -183,18 +183,18 @@ export const generateDailyReport = async ({ fileData, drillCount, groutCount, ho
     }
 
     // 파싱된 공번 리스트를 산출서(2시트)에 쭈르륵 입력
-    // 안내 문구 삽입 (I열 2행)
-    wsCalc.getRow(2).getCell(9).value = "구간별 빔 번호를 기재해 두었습니다. 현장에서 번호를 확인하신 후 작성해 주시기 바랍니다";
+    // 안내 문구 삽입 (K열 2행)
+    wsCalc.getRow(2).getCell(11).value = "구간별 빔 번호를 기재해 두었습니다. 현장에서 번호를 확인하신 후 작성해 주시기 바랍니다";
 
-    // 현장 요약 정보 타이틀 세팅 (I열 4,5,6행)
-    wsCalc.getRow(4).getCell(9).value = "m당 루베";
-    wsCalc.getRow(5).getCell(9).value = "전체 시멘트양";
-    wsCalc.getRow(6).getCell(9).value = "전체 천공m";
+    // 현장 요약 정보 타이틀 세팅 (K열 4,5,6행)
+    wsCalc.getRow(4).getCell(11).value = "m당 루베";
+    wsCalc.getRow(5).getCell(11).value = "전체 시멘트양";
+    wsCalc.getRow(6).getCell(11).value = "전체 천공m";
 
-    // 단위 세팅 (K열 4,5,6행)
-    wsCalc.getRow(4).getCell(11).value = "㎥";
-    wsCalc.getRow(5).getCell(11).value = "kg";
-    wsCalc.getRow(6).getCell(11).value = "m";
+    // 단위 세팅 (M열 4,5,6행)
+    wsCalc.getRow(4).getCell(13).value = "㎥";
+    wsCalc.getRow(5).getCell(13).value = "kg";
+    wsCalc.getRow(6).getCell(13).value = "m";
 
     let totalDrillDepth = 0;
     let totalCementWeight = 0;
@@ -205,13 +205,13 @@ export const generateDailyReport = async ({ fileData, drillCount, groutCount, ho
       const row = wsCalc.getRow(rowNumber);
       
       const soil = typeof hole.soilDepth === 'number' ? hole.soilDepth : 0;
-      const rock = typeof hole.rockDepth === 'number' ? hole.rockDepth : 0;
-      const totalDepth = soil + rock;
+      const weatheredRock = typeof hole.weatheredRockDepth === 'number' ? hole.weatheredRockDepth : 0;
+      const softRock = typeof hole.softRockDepth === 'number' ? hole.softRockDepth : 0;
+      const hardRock = typeof hole.hardRockDepth === 'number' ? hole.hardRockDepth : 0;
+      const totalDepth = soil + weatheredRock + softRock + hardRock;
       
       const totalVolumeRaw = totalDepth * dynamicUnitVolume;
-      
       const totalVolume = Math.round(totalVolumeRaw * 100) / 100; // 소수점 2째자리 반올림
-      
       const cementBagsRaw = totalVolume * 5;
       const cementBags = Math.round(cementBagsRaw * 10) / 10; // 소수점 1째자리 반올림
 
@@ -227,27 +227,31 @@ export const generateDailyReport = async ({ fileData, drillCount, groutCount, ho
       row.getCell(1).value = displayHole;
       row.getCell(2).value = idx + 1;
       row.getCell(3).value = soil;
-      row.getCell(4).value = rock;
-      row.getCell(5).value = totalDepth;
-      row.getCell(6).value = cementBags;
-      row.getCell(7).value = totalVolume;
+      row.getCell(4).value = weatheredRock;
+      row.getCell(5).value = hardRock;
+      row.getCell(6).value = softRock;
+      row.getCell(7).value = { formula: `SUM(C${rowNumber}:F${rowNumber})`, result: totalDepth };
+      row.getCell(8).value = { formula: `I${rowNumber}*200/40`, result: cementBags };
+      row.getCell(9).value = { formula: `G${rowNumber}*$L$7`, result: totalVolume };
 
       row.commit();
     });
 
-    // 요약 정보 값 입력 (J열 4,5,6행)
-    wsCalc.getRow(4).getCell(10).value = Math.round(dynamicUnitVolume * 1000) / 1000;
-    wsCalc.getRow(5).getCell(10).value = Math.round(totalCementWeight * 10) / 10;
-    wsCalc.getRow(6).getCell(10).value = Math.round(totalDrillDepth * 10) / 10;
+    // 요약 정보 값 입력 (L열 4,5,6행)
+    wsCalc.getRow(4).getCell(12).value = Math.round(dynamicUnitVolume * 1000) / 1000;
+    wsCalc.getRow(5).getCell(12).value = Math.round(totalCementWeight * 10) / 10;
+    wsCalc.getRow(6).getCell(12).value = Math.round(totalDrillDepth * 10) / 10;
 
     // holeList(메모리)에서 공번(holeId)으로 데이터를 찾는 헬퍼 함수
     const getHoleData = (holeId) => {
-      let foundData = { soil: 0, rock: 0, depth: 0, cement: 0, grout: 0 };
+      let foundData = { soil: 0, weatheredRock: 0, softRock: 0, hardRock: 0, depth: 0, cement: 0, grout: 0 };
       const hole = holeList.find(h => String(h.holeId) === String(holeId));
       if (hole) {
         foundData.soil = typeof hole.soilDepth === 'number' ? hole.soilDepth : 0;
-        foundData.rock = typeof hole.rockDepth === 'number' ? hole.rockDepth : 0;
-        foundData.depth = foundData.soil + foundData.rock;
+        foundData.weatheredRock = typeof hole.weatheredRockDepth === 'number' ? hole.weatheredRockDepth : 0;
+        foundData.softRock = typeof hole.softRockDepth === 'number' ? hole.softRockDepth : 0;
+        foundData.hardRock = typeof hole.hardRockDepth === 'number' ? hole.hardRockDepth : 0;
+        foundData.depth = foundData.soil + foundData.weatheredRock + foundData.softRock + foundData.hardRock;
         
         const totalVolumeRaw = foundData.depth * dynamicUnitVolume;
         const totalVolume = Math.round(totalVolumeRaw * 100) / 100;
@@ -363,7 +367,9 @@ export const generateDailyReport = async ({ fileData, drillCount, groutCount, ho
           row.getCell(1).value = i + 1; // 연번
           row.getCell(2).value = holeId;
           row.getCell(3).value = hData.soil;
-          row.getCell(4).value = hData.rock;
+          row.getCell(4).value = hData.weatheredRock;
+          row.getCell(5).value = hData.hardRock;
+          row.getCell(6).value = hData.softRock;
           row.getCell(7).value = hData.depth;
         }
 
