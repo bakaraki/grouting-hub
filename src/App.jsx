@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Home, Calculator, FileSpreadsheet, Users, MessageSquare, Upload, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Home, Calculator, FileSpreadsheet, Users, MessageSquare, Upload, CheckCircle2, AlertTriangle, Download, Share2, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 import { generateDailyReport } from './utils/excelGenerator';
@@ -540,6 +540,130 @@ const Community = () => (
   </div>
 );
 
+const isInstalledApp = () => (
+  window.matchMedia?.('(display-mode: standalone)').matches
+  || window.matchMedia?.('(display-mode: fullscreen)').matches
+  || window.navigator.standalone === true
+);
+
+const getInstallPlatform = () => {
+  const userAgent = window.navigator.userAgent;
+  const isIOS = /iPad|iPhone|iPod/i.test(userAgent)
+    || (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+
+  if (isIOS) return 'ios';
+  if (/Android/i.test(userAgent)) return 'android';
+  return 'other';
+};
+
+const InstallShortcutPrompt = () => {
+  const [installEvent, setInstallEvent] = useState(null);
+  const [visible, setVisible] = useState(false);
+  const [showIosSteps, setShowIosSteps] = useState(false);
+  const platform = getInstallPlatform();
+
+  useEffect(() => {
+    const isMobile = /Android|iPad|iPhone|iPod/i.test(window.navigator.userAgent)
+      || (window.navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
+    const forcePrompt = new URLSearchParams(window.location.search).has('installPrompt');
+    const dismissed = sessionStorage.getItem('grouting-hub-install-prompt-v1') === 'dismissed';
+
+    if ((isMobile || forcePrompt) && !isInstalledApp() && (!dismissed || forcePrompt)) {
+      const timer = window.setTimeout(() => setVisible(true), 900);
+      return () => window.clearTimeout(timer);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleBeforeInstall = (event) => {
+      event.preventDefault();
+      setInstallEvent(event);
+    };
+    const handleInstalled = () => {
+      setInstallEvent(null);
+      setVisible(false);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  const dismiss = () => {
+    sessionStorage.setItem('grouting-hub-install-prompt-v1', 'dismissed');
+    setVisible(false);
+  };
+
+  const install = async () => {
+    if (installEvent) {
+      await installEvent.prompt();
+      const choice = await installEvent.userChoice;
+      if (choice.outcome === 'accepted') setVisible(false);
+      setInstallEvent(null);
+      return;
+    }
+
+    setShowIosSteps(true);
+  };
+
+  if (!visible) return null;
+
+  const isIOS = platform === 'ios';
+  const canInstall = Boolean(installEvent);
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/70 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="install-title">
+      <section className="w-full max-w-md rounded-2xl border border-brand-teal/50 bg-brand-dark p-5 shadow-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img src="/icons/icon-192.png" alt="" className="h-14 w-14 rounded-xl shadow-lg" />
+            <div>
+              <p className="text-xs font-semibold text-brand-tealLight">Grouting Hub</p>
+              <h2 id="install-title" className="text-lg font-bold text-white">홈 화면에 바로가기 추가</h2>
+            </div>
+          </div>
+          <button type="button" onClick={dismiss} className="rounded-lg p-2 text-slate-400 hover:bg-slate-700 hover:text-white" aria-label="설치 안내 닫기">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <p className="mt-4 text-sm leading-6 text-slate-300">
+          현장에서 주소를 다시 찾지 않고 휴대폰 홈 화면에서 앱처럼 바로 실행할 수 있습니다.
+        </p>
+
+        {isIOS && (
+          <ol className="mt-4 space-y-2 rounded-xl bg-brand-darkest/70 p-3 text-sm text-slate-200">
+            <li className="flex items-center gap-2"><Share2 className="h-4 w-4 text-brand-tealLight" /> Safari 아래쪽의 <strong>공유</strong> 버튼 누르기</li>
+            <li className="pl-6">메뉴에서 <strong>홈 화면에 추가</strong> 선택</li>
+            <li className="pl-6">오른쪽 위 <strong>추가</strong> 누르기</li>
+          </ol>
+        )}
+
+        {!isIOS && !canInstall && showIosSteps && (
+          <ol className="mt-4 space-y-2 rounded-xl bg-brand-darkest/70 p-3 text-sm text-slate-200">
+            <li>1. 브라우저 오른쪽 위의 <strong>메뉴(⋮)</strong> 누르기</li>
+            <li>2. <strong>앱 설치</strong> 또는 <strong>홈 화면에 추가</strong> 선택</li>
+            <li>3. 표시되는 창에서 <strong>설치</strong> 누르기</li>
+          </ol>
+        )}
+
+        <div className="mt-5 flex gap-2">
+          <button type="button" onClick={dismiss} className="flex-1 rounded-xl border border-slate-600 px-4 py-3 text-sm font-semibold text-slate-300">
+            브라우저로 계속
+          </button>
+          <button type="button" onClick={install} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand-teal px-4 py-3 text-sm font-bold text-white shadow-lg hover:bg-brand-tealLight">
+            <Download className="h-4 w-4" />
+            {canInstall ? '바로가기 설치' : isIOS ? '설치 방법 보기' : '설치 안내 보기'}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+};
+
 function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [fileData, setFileData] = useState(null);
@@ -565,6 +689,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-brand-darkest pb-20">
+      <InstallShortcutPrompt />
       {/* Header */}
       <header className="bg-brand-dark sticky top-0 z-10 border-b border-slate-800 shadow-sm">
         <div className="px-4 py-3 flex items-center justify-between">
