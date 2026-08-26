@@ -1,63 +1,20 @@
-import * as XLSX from 'xlsx-js-style';
-
 /**
  * 업로드된 원본 산출서(uploadedWb)를 분석하여 다음 데이터를 추출합니다.
  * 1. 토사층 m당 루베수 단가
  * 2. 풍화암 m당 루베수 단가
  * 3. 1번 공부터 N번 공까지의 개별 심도 데이터 리스트
  * @param {ExcelJS.Workbook} wb - exceljs Workbook 객체
- * @param {Object} fileData - 사용자가 설정한 초기 현장 데이터 (startHole, numberingType 등)
  * @returns {Object} { soilUnitVolume, rockUnitVolume, holeList }
  */
-export async function parseHQData(wb, fileData) {
+export async function parseHQData(wb) {
   let soilUnitVolume = 0;
   let rockUnitVolume = 0;
   let holeList = [];
 
-  let currentHoleNumberStr = fileData?.startHole || '1';
   // 넘버링 방식은 연번(Sequence) + 구간(Interval) 병기 모드로 단일화됨
-  let currentSeq = 1;
+  let currentSeq;
 
-  // 1. 단가 추출 (JS-CGM산출 시트 등에서)
-  let calcSheet = null;
-  wb.eachSheet((sheet) => {
-    if (sheet.name.includes('JS-CGM산출') || sheet.name.includes('산출')) {
-      if (!calcSheet) calcSheet = sheet;
-    }
-  });
-
-  if (calcSheet) {
-    let soilVolume = 0, soilDepth = 0;
-    let rockVolume = 0, rockDepth = 0;
-
-    calcSheet.eachRow((row) => {
-      let rowValues = row.values || [];
-      // 엑셀JS row.values는 1-index 기반 배열이므로 [empty, A, B, C...] 형태
-      const rowStr = rowValues.join(' ');
-      
-      // 토사층 주입량 찾기
-      if (rowStr.includes('-토사층 주입량')) {
-        // [empty, empty, '-토사층 주입량', empty, empty, 1.987, ... ]
-        // 숫자만 추출
-        for (let i = 1; i < rowValues.length; i++) {
-          if (typeof rowValues[i] === 'number') {
-            if (rowValues[i] > 100) { // 986공 같은 큰 숫자 무시
-              if (!soilVolume) soilVolume = 0; // 이건 m3가 아닐 확률이 높음
-            } else if (rowValues[i] < 10 && rowValues[i] > 0 && !soilVolume) {
-              // 1.987 (체적) 찾음 -> 하지만 총 주입량은 뒤쪽의 수식 결과 (예: 560.326)
-            }
-          }
-        }
-      }
-    });
-
-    // 위에서 구한 1.987 / 7.027 같은 복잡한 파싱보다는,
-    // JS-CGM산출 시트의 정확한 좌표값에서 가져오는 것은 현장마다 조금씩 셀이 밀릴 수 있음.
-    // 안전하게, 텍스트 검색으로 m당 주입량을 찾아내야 함.
-    // 내용이 맞지 않으면 무시
-  }
-
-  // 더 이상 단가 단위주입량을 여기서 하드코딩으로 지정하지 않습니다.
+  // 단가 단위주입량은 여기서 하드코딩하지 않습니다.
   // App.jsx에서 사용자 확인을 거친 전체루베/전체심도를 통해 동적으로 계산됩니다.
   
   // 2. 설계도 시트에서 .no 구간과 심도 파싱
@@ -90,7 +47,14 @@ export async function parseHQData(wb, fileData) {
 
         const scanRow = (rowObj) => {
           rowObj.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-            const val = cell.value;
+            // ExcelJS는 병합된 셀의 값을 병합 범위 전체에 반복해서 돌려준다.
+            // 마지막 병합 셀을 선택하면 "심도/공"이 아니라 "총심도" 열을 읽게 되므로
+            // 병합 범위의 기준 셀(master)만 헤더 후보로 사용한다.
+            if (cell.isMerged && cell.master && cell.master.address !== cell.address) {
+              return;
+            }
+
+            const val = cell.text || cell.value;
             if (val && typeof val === 'string') {
               const cleanVal = val.replace(/\s+/g, '');
               if (cleanVal.includes('토사')) {

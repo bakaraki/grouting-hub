@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 
-import { parseHQData } from './calcParser';
+import { parseHQData } from './calcParser.js';
 
 const rainbowColors = [
   "FFFF0000", // Red
@@ -16,6 +16,18 @@ const getTodayColor = () => {
   const day = new Date().getDay();
   return rainbowColors[day];
 };
+
+export const QUANTITY_SUMMARY_ROWS = {
+  unitVolume: 4,
+  totalCementWeight: 5,
+  totalDrillDepth: 6,
+};
+
+export const getQuantityRowFormulas = (rowNumber) => ({
+  totalDepth: `SUM(C${rowNumber}:F${rowNumber})`,
+  cementBags: `I${rowNumber}*200/40`,
+  totalVolume: `G${rowNumber}*$L$${QUANTITY_SUMMARY_ROWS.unitVolume}`,
+});
 
 // 페이지 복사 (exceljs 기반, 스타일/병합 포함)
 const copyPageExcelJs = (ws, srcStart, dstStart, pageRows) => {
@@ -166,7 +178,7 @@ export const generateDailyReport = async ({ fileData, drillCount, groutCount, ho
     });
 
     // 본사 산출서 파싱!
-    const hqData = await parseHQData(uploadedWb, fileData);
+    const hqData = await parseHQData(uploadedWb);
     let { holeList } = hqData;
 
     // 동적 m당 루베 계산 (사용자가 팝업에서 확인/수정한 전체 루베 ÷ 전체 천공m)
@@ -187,14 +199,14 @@ export const generateDailyReport = async ({ fileData, drillCount, groutCount, ho
     wsCalc.getRow(2).getCell(11).value = "구간별 빔 번호를 기재해 두었습니다. 현장에서 번호를 확인하신 후 작성해 주시기 바랍니다";
 
     // 현장 요약 정보 타이틀 세팅 (K열 4,5,6행)
-    wsCalc.getRow(4).getCell(11).value = "m당 루베";
-    wsCalc.getRow(5).getCell(11).value = "전체 시멘트양";
-    wsCalc.getRow(6).getCell(11).value = "전체 천공m";
+    wsCalc.getRow(QUANTITY_SUMMARY_ROWS.unitVolume).getCell(11).value = "m당 루베";
+    wsCalc.getRow(QUANTITY_SUMMARY_ROWS.totalCementWeight).getCell(11).value = "전체 시멘트양";
+    wsCalc.getRow(QUANTITY_SUMMARY_ROWS.totalDrillDepth).getCell(11).value = "전체 천공m";
 
     // 단위 세팅 (M열 4,5,6행)
-    wsCalc.getRow(4).getCell(13).value = "㎥";
-    wsCalc.getRow(5).getCell(13).value = "kg";
-    wsCalc.getRow(6).getCell(13).value = "m";
+    wsCalc.getRow(QUANTITY_SUMMARY_ROWS.unitVolume).getCell(13).value = "㎥";
+    wsCalc.getRow(QUANTITY_SUMMARY_ROWS.totalCementWeight).getCell(13).value = "kg";
+    wsCalc.getRow(QUANTITY_SUMMARY_ROWS.totalDrillDepth).getCell(13).value = "m";
 
     let totalDrillDepth = 0;
     let totalCementWeight = 0;
@@ -230,17 +242,18 @@ export const generateDailyReport = async ({ fileData, drillCount, groutCount, ho
       row.getCell(4).value = weatheredRock;
       row.getCell(5).value = hardRock;
       row.getCell(6).value = softRock;
-      row.getCell(7).value = { formula: `SUM(C${rowNumber}:F${rowNumber})`, result: totalDepth };
-      row.getCell(8).value = { formula: `I${rowNumber}*200/40`, result: cementBags };
-      row.getCell(9).value = { formula: `G${rowNumber}*$L$7`, result: totalVolume };
+      const formulas = getQuantityRowFormulas(rowNumber);
+      row.getCell(7).value = { formula: formulas.totalDepth, result: totalDepth };
+      row.getCell(8).value = { formula: formulas.cementBags, result: cementBags };
+      row.getCell(9).value = { formula: formulas.totalVolume, result: totalVolume };
 
       row.commit();
     });
 
     // 요약 정보 값 입력 (L열 4,5,6행)
-    wsCalc.getRow(4).getCell(12).value = Math.round(dynamicUnitVolume * 1000) / 1000;
-    wsCalc.getRow(5).getCell(12).value = Math.round(totalCementWeight * 10) / 10;
-    wsCalc.getRow(6).getCell(12).value = Math.round(totalDrillDepth * 10) / 10;
+    wsCalc.getRow(QUANTITY_SUMMARY_ROWS.unitVolume).getCell(12).value = Math.round(dynamicUnitVolume * 1000) / 1000;
+    wsCalc.getRow(QUANTITY_SUMMARY_ROWS.totalCementWeight).getCell(12).value = Math.round(totalCementWeight * 10) / 10;
+    wsCalc.getRow(QUANTITY_SUMMARY_ROWS.totalDrillDepth).getCell(12).value = Math.round(totalDrillDepth * 10) / 10;
 
     // holeList(메모리)에서 공번(holeId)으로 데이터를 찾는 헬퍼 함수
     const getHoleData = (holeId) => {
