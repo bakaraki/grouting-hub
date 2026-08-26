@@ -98,7 +98,7 @@ const CalculationPool = ({ fileData, setFileData, setActiveTab }) => {
       await wbExcelJS.xlsx.load(arrayBuffer);
       
       // [1단계] 완벽한 천공m 추출: 전개도 시트를 스캔하여 모든 공번의 실제 깊이를 다 더함
-      const hqData = await parseHQData(wbExcelJS, {});
+      const hqData = await parseHQData(wbExcelJS);
       let perfectTotalDepth = 0;
       if (hqData && hqData.holeList && hqData.holeList.length > 0) {
         perfectTotalDepth = hqData.holeList.reduce((acc, h) => {
